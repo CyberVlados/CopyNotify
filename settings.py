@@ -7,14 +7,16 @@ from pathlib import Path
 SETTINGS_FILE = os.path.join(os.path.expanduser("~"), ".copynotify_settings.json")
 
 DEFAULT_SETTINGS = {
-    "position": "bottom-right",      # bottom-right, bottom-left, top-right, top-left
+    "position": "bottom-right",      # bottom-right, bottom-left, top-right, top-left, bottom-center, top-center, middle-left, middle-center, middle-right
     "toast_duration": 4,             # секунди
+    "toast_width": 360,              # ширина тосту в пікселях
     "max_history": 50,
     "show_toast": True,
     "show_history_window": True,
     "theme": "dark",                 # dark / light
+    "language": "uk",                # uk / en
     "opacity": 0.95,
-    "font_size": 10,
+    "font_size": 11,
     "autostart": True,
     "ignore_images": False,
     "max_preview_chars": 200,
@@ -30,7 +32,6 @@ def load_settings():
         try:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            # сливаємо з дефолтними, щоб нові ключі не впали
             merged = dict(DEFAULT_SETTINGS)
             merged.update(data)
             return merged
@@ -74,10 +75,7 @@ def set_autostart(enable: bool):
         try:
             if enable:
                 exe_path = sys.executable
-                # якщо запускаємо через .py, вказуємо шлях до самого скрипта
                 if exe_path.lower().endswith("pythonw.exe") or exe_path.lower().endswith("python.exe"):
-                    script = os.path.abspath(__file__)
-                    # знаходимо корінь проєкту (де лежить main.py)
                     project_root = os.path.dirname(os.path.abspath(__file__))
                     main_py = os.path.join(project_root, "main.py")
                     if os.path.exists(main_py):
