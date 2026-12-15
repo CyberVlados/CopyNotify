@@ -75,8 +75,8 @@ class CopyNotifyApp:
         self._init_toast()
         self.monitor.start()
 
-        # якщо запускаємо в треї — ховаємо вікно одразу
-        if self.start_tray:
+        # якщо запускаємо в треї — ховаємо вікно одразу (тільки якщо є pystray)
+        if self.start_tray and self.tray.available:
             self.root.withdraw()
             import threading
             threading.Thread(target=self.tray.run, daemon=True).start()
@@ -342,8 +342,9 @@ class CopyNotifyApp:
 
     def _hide_to_tray(self):
         self.root.withdraw()
-        import threading
-        threading.Thread(target=self.tray.run, daemon=True).start()
+        if self.tray.available:
+            import threading
+            threading.Thread(target=self.tray.run, daemon=True).start()
 
     def _quit_app(self):
         self.monitor.stop()

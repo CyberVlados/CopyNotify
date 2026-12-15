@@ -6,6 +6,7 @@ PyInstaller.__main__.run([
     "--onefile",
     "--windowed",
     "--icon=assets/icon.ico",
+    "--hidden-import=pystray",
     "--add-data=settings.py;.",
     "--add-data=clipboard_monitor.py;.",
     "--add-data=toast_window.py;.",
