@@ -48,7 +48,7 @@ class CopyNotifyApp:
     def __init__(self, root, start_tray=False):
         self.root = root
         self.root.title("CopyNotify")
-        self.root.geometry("460x620")
+        self.root.geometry("480x700")
         self.root.resizable(False, False)
 
         self.settings = load_settings()
@@ -70,12 +70,12 @@ class CopyNotifyApp:
         )
         self.tray = TrayIcon(self)
 
-        # --- інтерфейс ---
-        self._build_ui()
+        # --- інтерфейс (прокручуваний) ---
+        self._build_scrollable_ui()
         self._init_toast()
         self.monitor.start()
 
-        # якщо запускаємо в треї — ховаємо вікно одразу (тільки якщо є pystray)
+        # якщо запускаємо в треї — ховаємо вікно одразу
         if self.start_tray and self.tray.available:
             self.root.withdraw()
             import threading
@@ -92,6 +92,7 @@ class CopyNotifyApp:
         self.settings["theme"] = self.theme_var.get()
         self.colors = self._theme_colors()
         self.root.configure(bg=self.colors["bg"])
+        self.canvas.configure(bg=self.colors["bg"])
         self.save_and_apply()
         self._rebuild_ui()
 
@@ -106,15 +107,45 @@ class CopyNotifyApp:
             widget.destroy()
         self.colors = self._theme_colors()
         self.root.configure(bg=self.colors["bg"])
-        self._build_ui()
+        self._build_scrollable_ui()
 
-    # ---------------------------------------------------------------- побудова UI (мінімалістично)
-    def _build_ui(self):
+    # ---------------------------------------------------------------- прокручуваний UI
+    def _build_scrollable_ui(self):
         c = self.colors
 
+        self.canvas = tk.Canvas(self.root, bg=c["bg"], highlightthickness=0)
+        self.scrollbar = tk.Scrollbar(self.root, command=self.canvas.yview, width=12)
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.scrollbar.pack(side="right", fill="y")
+
+        self.body = tk.Frame(self.canvas, bg=c["bg"])
+        self.body_id = self.canvas.create_window((0, 0), window=self.body, anchor="nw")
+
+        def on_configure(_):
+            self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+        def on_canvas_resize(event):
+            self.canvas.itemconfig(self.body_id, width=event.width)
+
+        self.body.bind("<Configure>", on_configure)
+        self.canvas.bind("<Configure>", on_canvas_resize)
+
+        def _on_mousewheel(event):
+            self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+        self.canvas.bind_all("<MouseWheel>", _on_mousewheel)
+
+        self._build_ui_content()
+
+    def _build_ui_content(self):
+        c = self.colors
+        body = self.body
+
         # ---------- заголовок ----------
-        header = tk.Frame(self.root, bg=c["panel"], height=70)
-        header.pack(fill="x")
+        header = tk.Frame(body, bg=c["panel"], height=70)
+        header.pack(fill="x", pady=(0, 20))
         header.pack_propagate(False)
 
         try:
@@ -126,29 +157,33 @@ class CopyNotifyApp:
             pass
 
         title = tk.Label(header, text="CopyNotify", bg=c["panel"], fg=c["fg"],
-                         font=("Segoe UI", 16, "bold"))
+                         font=("Segoe UI", 17, "bold"))
         title.pack(side="left", pady=(18, 2), anchor="w")
 
         subtitle = tk.Label(header, text=t("app_subtitle", self.lang), bg=c["panel"], fg=c["muted"],
                             font=("Segoe UI", 9))
-        subtitle.pack(side="left", pady=(44, 0))
+        subtitle.pack(side="left", pady=(46, 0))
 
-        # ---------- тіло ----------
-        body = tk.Frame(self.root, bg=c["bg"], padx=20, pady=16)
-        body.pack(fill="both", expand=True)
+        # ---------- статус ----------
+        status_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
+                               highlightthickness=1)
+        status_card.pack(fill="x", padx=0, pady=(0, 16))
 
-        # статус
         self.status_var = tk.StringVar(value=t("status_monitoring", self.lang))
-        self.status_lbl = tk.Label(body, textvariable=self.status_var, bg=c["bg"], fg=c["muted"],
+        self.status_lbl = tk.Label(status_card, textvariable=self.status_var, bg=c["card"], fg=c["muted"],
                                    font=("Segoe UI", 9, "italic"))
-        self.status_lbl.pack(anchor="w", pady=(0, 16))
+        self.status_lbl.pack(anchor="w")
 
-        # ---------- позиція (компактна сітка) ----------
-        tk.Label(body, text=t("position_label", self.lang), bg=c["bg"], fg=c["fg"],
-                 font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
+        # ---------- позиція (графічний вибір) ----------
+        pos_card = tk.Frame(body, bg=c["card"], padx=18, pady=16, highlightbackground=c["border"],
+                            highlightthickness=1)
+        pos_card.pack(fill="x", pady=(0, 16))
 
-        pos_frame = tk.Frame(body, bg=c["bg"])
-        pos_frame.pack(fill="x", pady=(0, 16))
+        tk.Label(pos_card, text=t("position_label", self.lang), bg=c["card"], fg=c["fg"],
+                 font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 12))
+
+        pos_frame = tk.Frame(pos_card, bg=c["card"])
+        pos_frame.pack(fill="x")
 
         self.pos_tiles = {}
         positions_grid = [
@@ -157,23 +192,23 @@ class CopyNotifyApp:
             [("bottom-left", "pos_bottom_left", "↙"), ("bottom-center", "pos_bottom_center", "↓"), ("bottom-right", "pos_bottom_right", "↘")],
         ]
         for r, row in enumerate(positions_grid):
-            row_fr = tk.Frame(pos_frame, bg=c["bg"])
-            row_fr.pack(pady=3)
+            row_fr = tk.Frame(pos_frame, bg=c["card"])
+            row_fr.pack(pady=4)
             for key, label_key, icon in row:
-                tile = tk.Frame(row_fr, bg=c["tile_bg"], width=96, height=64, highlightbackground=c["border"],
+                tile = tk.Frame(row_fr, bg=c["tile_bg"], width=100, height=70, highlightbackground=c["border"],
                                 highlightthickness=1, cursor="hand2")
-                tile.pack(side="left", padx=4)
+                tile.pack(side="left", padx=5)
                 tile.pack_propagate(False)
 
                 inner = tk.Frame(tile, bg=c["tile_bg"])
                 inner.place(relx=0.5, rely=0.5, anchor="center")
 
                 lbl_icon = tk.Label(inner, text=icon, bg=c["tile_bg"], fg=c["tile_text"],
-                                    font=("Segoe UI", 16))
+                                    font=("Segoe UI", 18))
                 lbl_icon.pack()
 
                 lbl_txt = tk.Label(inner, text=t(label_key, self.lang), bg=c["tile_bg"], fg=c["tile_text"],
-                                   font=("Segoe UI", 7, "bold"), wraplength=80, justify="center")
+                                   font=("Segoe UI", 8, "bold"), wraplength=82, justify="center")
                 lbl_txt.pack()
 
                 def make_handler(k=key, tw=tile):
@@ -185,31 +220,31 @@ class CopyNotifyApp:
                 self.pos_tiles[key] = tile
         self._refresh_pos_tiles()
 
-        # ---------- тривалість (компактно) ----------
+        # ---------- тривалість ----------
         dur_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
                             highlightthickness=1)
         dur_card.pack(fill="x", pady=(0, 12))
 
         tk.Label(dur_card, text=t("duration_label", self.lang), bg=c["card"], fg=c["fg"],
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 6))
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
 
         self.duration_var = tk.IntVar(value=int(self.settings.get("toast_duration", 4)))
         dur_row = tk.Frame(dur_card, bg=c["card"])
         dur_row.pack(fill="x")
         tk.Scale(dur_row, from_=1, to=30, orient="horizontal", variable=self.duration_var,
                  command=lambda _: self._save_live(), bg=c["card"], fg=c["fg"], troughcolor=c["panel"],
-                 highlightthickness=0, length=300, font=("Segoe UI", 9), showvalue=0).pack(side="left")
+                 highlightthickness=0, length=320, font=("Segoe UI", 9), showvalue=0).pack(side="left")
         self.dur_val_lbl = tk.Label(dur_row, text=f"{self.duration_var.get()} сек", bg=c["card"], fg=c["muted"],
                                     font=("Segoe UI", 9))
         self.dur_val_lbl.pack(side="left", padx=(10, 0))
 
-        # ---------- прозорість (компактно) ----------
+        # ---------- прозорість ----------
         op_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
                            highlightthickness=1)
         op_card.pack(fill="x", pady=(0, 16))
 
         tk.Label(op_card, text=t("opacity_label", self.lang), bg=c["card"], fg=c["fg"],
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 6))
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
 
         self.opacity_var = tk.DoubleVar(value=float(self.settings.get("opacity", 0.95)))
         op_row = tk.Frame(op_card, bg=c["card"])
@@ -217,7 +252,7 @@ class CopyNotifyApp:
         tk.Scale(op_row, from_=0.4, to=1.0, resolution=0.05, orient="horizontal",
                  variable=self.opacity_var, command=lambda _: self._save_live(),
                  bg=c["card"], fg=c["fg"], troughcolor=c["panel"], highlightthickness=0,
-                 length=300).pack(side="left")
+                 length=320).pack(side="left")
         self.op_val_lbl = tk.Label(op_row, text=f"{self.opacity_var.get():.2f}", bg=c["card"], fg=c["muted"],
                                    font=("Segoe UI", 9))
         self.op_val_lbl.pack(side="left", padx=(10, 0))
@@ -228,7 +263,7 @@ class CopyNotifyApp:
         theme_card.pack(fill="x", pady=(0, 12))
 
         tk.Label(theme_card, text=t("theme_label", self.lang), bg=c["card"], fg=c["fg"],
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
 
         self.theme_var = tk.StringVar(value=self.settings.get("theme", "dark"))
         theme_row = tk.Frame(theme_card, bg=c["card"])
@@ -246,7 +281,7 @@ class CopyNotifyApp:
         lang_card.pack(fill="x", pady=(0, 16))
 
         tk.Label(lang_card, text=t("language_label", self.lang), bg=c["card"], fg=c["fg"],
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
 
         self.lang_var = tk.StringVar(value=self.lang)
         lang_row = tk.Frame(lang_card, bg=c["card"])
@@ -269,7 +304,7 @@ class CopyNotifyApp:
 
         # ---------- кнопки ----------
         btn_frame = tk.Frame(body, bg=c["bg"])
-        btn_frame.pack(fill="x", pady=(8, 20))
+        btn_frame.pack(fill="x", pady=(12, 30))
 
         tk.Button(btn_frame, text=t("btn_history", self.lang), bg=c["accent"], fg="#ffffff",
                   activebackground=c["accent_hover"], activeforeground="#ffffff",
@@ -308,9 +343,9 @@ class CopyNotifyApp:
             position=self.settings.get("position", "bottom-right"),
             duration=int(self.settings.get("toast_duration", 4)),
             opacity=float(self.settings.get("opacity", 0.95)),
-            font_size=int(self.settings.get("font_size", 10)),
+            font_size=int(self.settings.get("font_size", 13)),
             theme=self.settings.get("theme", "dark"),
-            width=int(self.settings.get("toast_width", 340)),
+            width=int(self.settings.get("toast_width", 360)),
             max_preview_chars=int(self.settings.get("max_preview_chars", 200)),
             get_text=lambda: self._last_text,
         )
@@ -367,7 +402,6 @@ class CopyNotifyApp:
             self.toast.duration = int(self.settings.get("toast_duration", 4))
             self.toast.opacity = float(self.settings.get("opacity", 0.95))
             self.toast.theme = self.settings.get("theme", "dark")
-        # оновлюємо лейбли значень
         try:
             self.dur_val_lbl.config(text=f"{self.duration_var.get()} сек")
             self.op_val_lbl.config(text=f"{self.opacity_var.get():.2f}")
