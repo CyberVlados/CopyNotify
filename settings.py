@@ -1,30 +1,20 @@
+# -*- coding: utf-8 -*-
 import json
 import os
-import sys
-import winreg
-from pathlib import Path
 
 SETTINGS_FILE = os.path.join(os.path.expanduser("~"), ".copynotify_settings.json")
 
 DEFAULT_SETTINGS = {
-    "position": "bottom-right",      # bottom-right, bottom-left, top-right, top-left, bottom-center, top-center, middle-left, middle-center, middle-right
-    "toast_duration": 4,             # секунди
-    "toast_width": 360,              # ширина тосту в пікселях
-    "max_history": 50,
-    "show_toast": True,
-    "show_history_window": True,
-    "theme": "dark",                 # dark / light
-    "language": "uk",                # uk / en
-    "opacity": 0.95,
-    "font_size": 11,
-    "autostart": True,
-    "ignore_images": False,
-    "max_preview_chars": 200,
+    "position": "bottom-right",
+    "toast_duration": 1.5,
+    "opacity": 0.88,
+    "font_size": 13,
+    "theme": "dark",
+    "language": "uk",
+    "sound": True,
+    "max_preview_chars": 50,
+    "autostart": False,
 }
-
-
-def get_settings_path():
-    return SETTINGS_FILE
 
 
 def load_settings():
@@ -48,63 +38,3 @@ def save_settings(settings):
     except Exception as e:
         print("Не вдалося зберегти налаштування:", e)
         return False
-
-
-APP_NAME = "CopyNotify"
-REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
-
-
-def is_autostart_enabled():
-    try:
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_READ)
-        try:
-            winreg.QueryValueEx(key, APP_NAME)
-            return True
-        except FileNotFoundError:
-            return False
-        finally:
-            key.Close()
-    except Exception:
-        return False
-
-
-def set_autostart(enable: bool):
-    """Увімкнути/вимкнути автозапуск через реєстр Windows (поточний користувач)."""
-    try:
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_SET_VALUE)
-        try:
-            if enable:
-                exe_path = sys.executable
-                if exe_path.lower().endswith("pythonw.exe") or exe_path.lower().endswith("python.exe"):
-                    project_root = os.path.dirname(os.path.abspath(__file__))
-                    main_py = os.path.join(project_root, "main.py")
-                    if os.path.exists(main_py):
-                        value = f'"{exe_path}" "{main_py}"'
-                    else:
-                        value = f'"{exe_path}"'
-                else:
-                    value = f'"{exe_path}"'
-                winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, value)
-            else:
-                try:
-                    winreg.DeleteValue(key, APP_NAME)
-                except FileNotFoundError:
-                    pass
-            return True
-        finally:
-            key.Close()
-    except PermissionError:
-        print("Немає прав на зміну реєстру")
-        return False
-    except Exception as e:
-        print("Помилка автозапуску:", e)
-        return False
-
-
-def get_screen_size():
-    try:
-        import ctypes
-        user32 = ctypes.windll.user32
-        return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
-    except Exception:
-        return 1920, 1080

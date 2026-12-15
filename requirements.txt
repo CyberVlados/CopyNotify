@@ -1,3 +1,2 @@
-pyperclip
-pystray
-Pillow
+PyQt6
+pywin32
