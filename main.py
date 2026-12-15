@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 import sys
 
-from PyQt6.QtCore import QObject, QTimer
-from PyQt6.QtGui import QClipboard
+from PyQt6.QtCore import QObject
 from PyQt6.QtWidgets import QApplication
 
 from settings import load_settings, save_settings
@@ -10,6 +9,7 @@ from windows_api import is_autostart_enabled, set_autostart, play_click, is_full
 from monitor import ClipboardMonitor
 from toast import ToastWindow
 from tray import TrayIcon
+from sound import SoundManager
 
 
 class AppController(QObject):
@@ -20,9 +20,14 @@ class AppController(QObject):
         self.app = app
         self.settings = load_settings()
 
+        self.sound = SoundManager()
+        self.sound.set_enabled(self.settings.get("sound", True))
+        self.sound.set_type(self.settings.get("sound_type", "click"))
+        self.sound.set_volume(self.settings.get("sound_volume", 70))
+
         self.toast = ToastWindow()
         self.monitor = ClipboardMonitor()
-        self.tray = TrayIcon()
+        self.tray = TrayIcon(self.sound)
 
         # Зв'язки
         self.monitor.changed.connect(self._on_clipboard_changed)
@@ -33,24 +38,24 @@ class AppController(QObject):
         self.tray.toggle_sound.connect(self._toggle_sound)
         self.tray.clear_buffer.connect(self._clear_buffer)
         self.tray.quit_app.connect(self._quit_app)
+        self.tray.sound_type_changed.connect(self._on_sound_type_changed)
+        self.tray.sound_volume_changed.connect(self._on_sound_volume_changed)
 
         # Трей відразу у лотку
         self.tray.show()
 
-        # Якщо увімкнено автозапуск — запускаємо тихо (вікно не вилазить)
-        if self.settings.get("autostart", False):
-            pass  # вікно і так не створюється, трей працює
-
     def _on_clipboard_changed(self, text: str):
-        if not self.settings.get("sound", True):
-            pass
-        else:
-            play_click()
+        if not text:
+            return
+
+        # Звук
+        self.sound.play()
 
         # Не показуємо якщо повноекранна гра / додаток
         if is_fullscreen_or_game():
             return
 
+        # Показуємо toast
         if self.toast.isVisible():
             # Оновлюємо на місці + імпульс масштабу
             self.toast.show_content(text)
@@ -58,11 +63,9 @@ class AppController(QObject):
             self.toast.show_content(text)
 
     def _toggle_window(self):
-        # У цьому дизайні головного вікна немає — трей керує тостом
         self._test_toast()
 
     def _show_history(self):
-        # Історія не реалізована у цій версії (тільки поточний тост)
         pass
 
     def _test_toast(self):
@@ -74,6 +77,17 @@ class AppController(QObject):
 
     def _toggle_sound(self, checked: bool):
         self.settings["sound"] = checked
+        self.sound.set_enabled(checked)
+        save_settings(self.settings)
+
+    def _on_sound_type_changed(self, sound_type: str):
+        self.settings["sound_type"] = sound_type
+        self.sound.set_type(sound_type)
+        save_settings(self.settings)
+
+    def _on_sound_volume_changed(self, volume: int):
+        self.settings["sound_volume"] = volume
+        self.sound.set_volume(volume)
         save_settings(self.settings)
 
     def _clear_buffer(self):

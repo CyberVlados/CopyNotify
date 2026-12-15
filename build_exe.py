@@ -6,7 +6,6 @@ PyInstaller.__main__.run([
     "--onefile",
     "--windowed",
     "--icon=assets/icon.ico",
-    "--hidden-import=pystray",
     "--hidden-import=win32gui",
     "--hidden-import=win32api",
     "--hidden-import=win32con",
@@ -16,6 +15,7 @@ PyInstaller.__main__.run([
     "--add-data=toast.py;.",
     "--add-data=tray.py;.",
     "--add-data=monitor.py;.",
+    "--add-data=sound.py;.",
     "--add-data=assets/icon.ico;assets/",
     "--clean",
 ])

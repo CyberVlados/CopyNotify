@@ -12,6 +12,8 @@ DEFAULT_SETTINGS = {
     "theme": "dark",
     "language": "uk",
     "sound": True,
+    "sound_type": "click",
+    "sound_volume": 70,
     "max_preview_chars": 50,
     "autostart": False,
 }

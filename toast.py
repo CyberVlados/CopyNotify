@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from PyQt6.QtCore import (
-    Qt, QTimer, QPropertyAnimation, QEasingCurve, QPoint, pyqtProperty
+    Qt, QTimer, QPropertyAnimation, QEasingCurve, QPoint, pyqtProperty, QSize
 )
 from PyQt6.QtGui import QColor, QPainter, QLinearGradient, QBrush, QFont
 from PyQt6.QtWidgets import (
@@ -74,6 +74,7 @@ class ToastWindow(QWidget):
         )
         self.body_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.body_label.setWordWrap(True)
+        self.body_label.setFixedWidth(260)  # обмежуємо ширину тексту
 
         content.addWidget(self.header_label)
         content.addWidget(self.body_label)

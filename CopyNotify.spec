@@ -5,7 +5,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('settings.py', '.'), ('windows_api.py', '.'), ('content.py', '.'), ('toast.py', '.'), ('tray.py', '.'), ('monitor.py', '.'), ('assets/icon.ico', 'assets')],
+    datas=[('settings.py', '.'), ('windows_api.py', '.'), ('content.py', '.'), ('toast.py', '.'), ('tray.py', '.'), ('monitor.py', '.'), ('sound.py', '.'), ('assets/icon.ico', 'assets')],
     hiddenimports=['win32gui', 'win32api', 'win32con'],
     hookspath=[],
     hooksconfig={},
