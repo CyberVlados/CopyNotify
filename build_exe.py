@@ -11,5 +11,7 @@ PyInstaller.__main__.run([
     "--add-data=toast_window.py;.",
     "--add-data=history.py;.",
     "--add-data=locales.py;.",
+    "--add-data=tray.py;.",
+    "--add-data=assets/icon.ico;assets/",
     "--clean",
 ])

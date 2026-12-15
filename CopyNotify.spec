@@ -5,7 +5,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('settings.py', '.'), ('clipboard_monitor.py', '.'), ('toast_window.py', '.'), ('history.py', '.'), ('locales.py', '.')],
+    datas=[('settings.py', '.'), ('clipboard_monitor.py', '.'), ('toast_window.py', '.'), ('history.py', '.'), ('locales.py', '.'), ('tray.py', '.'), ('assets/icon.ico', 'assets')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

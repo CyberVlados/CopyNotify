@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
+import sys
 import tkinter as tk
 from tkinter import messagebox
 
 import pyperclip
 
-from settings import load_settings, save_settings, set_autostart, is_autostart_enabled, APP_NAME, get_screen_size
+from settings import load_settings, save_settings, set_autostart, is_autostart_enabled
 from clipboard_monitor import ClipboardMonitor
 from toast_window import ToastWindow
 from history import HistoryWindow
-from locales import t, LANGUAGES, TRANSLATIONS
+from tray import TrayIcon
+from locales import t, LANGUAGES
 
 
 # ---------------------------------------------------------------- кольори теми
@@ -18,37 +20,35 @@ THEME_COLORS = {
         "panel": "#27272a",
         "fg": "#fafafa",
         "muted": "#a1a1aa",
-        "accent": "#3b82f6",
-        "accent_hover": "#2563eb",
+        "accent": "#0078d7",
+        "accent_hover": "#005a9e",
         "border": "#3f3f46",
-        "entry": "#27272a",
-        "tile_bg": "#3f3f46",
-        "tile_active": "#3b82f6",
-        "tile_text": "#ffffff",
         "card": "#27272a",
+        "tile_bg": "#3f3f46",
+        "tile_active": "#0078d7",
+        "tile_text": "#ffffff",
     },
     "light": {
         "bg": "#fafafa",
         "panel": "#ffffff",
         "fg": "#18181b",
         "muted": "#71717a",
-        "accent": "#3b82f6",
-        "accent_hover": "#2563eb",
+        "accent": "#0078d7",
+        "accent_hover": "#005a9e",
         "border": "#e4e4e7",
-        "entry": "#ffffff",
-        "tile_bg": "#e4e4e7",
-        "tile_active": "#3b82f6",
-        "tile_text": "#ffffff",
         "card": "#ffffff",
+        "tile_bg": "#e4e4e7",
+        "tile_active": "#0078d7",
+        "tile_text": "#ffffff",
     },
 }
 
 
 class CopyNotifyApp:
-    def __init__(self, root):
+    def __init__(self, root, start_tray=False):
         self.root = root
         self.root.title("CopyNotify")
-        self.root.geometry("560x860")
+        self.root.geometry("460x620")
         self.root.resizable(False, False)
 
         self.settings = load_settings()
@@ -60,6 +60,7 @@ class CopyNotifyApp:
         # --- стан ---
         self._last_text = ""
         self._active_pos = self.settings.get("position", "bottom-right")
+        self.start_tray = start_tray
 
         # --- компоненти ---
         self.history = HistoryWindow(root, self.settings, on_copy=self._copy_to_clipboard, lang=self.lang)
@@ -67,13 +68,21 @@ class CopyNotifyApp:
             callback=self._on_clipboard_changed,
             ignore_images=self.settings.get("ignore_images", False),
         )
+        self.tray = TrayIcon(self)
 
-        # --- інтерфейс (прокручуваний) ---
-        self._build_scrollable_ui()
+        # --- інтерфейс ---
+        self._build_ui()
         self._init_toast()
         self.monitor.start()
 
-        self.root.protocol("WM_DELETE_WINDOW", self._hide_window)
+        # якщо запускаємо в треї — ховаємо вікно одразу
+        if self.start_tray:
+            self.root.withdraw()
+            import threading
+            threading.Thread(target=self.tray.run, daemon=True).start()
+        else:
+            # при закритті хрестиком — ховаємо в трей, а не завершуємо
+            self.root.protocol("WM_DELETE_WINDOW", self._hide_to_tray)
 
     # ---------------------------------------------------------------- теми / мова
     def _theme_colors(self):
@@ -97,86 +106,49 @@ class CopyNotifyApp:
             widget.destroy()
         self.colors = self._theme_colors()
         self.root.configure(bg=self.colors["bg"])
-        self._build_scrollable_ui()
+        self._build_ui()
 
-    # ---------------------------------------------------------------- прокручуваний UI
-    def _build_scrollable_ui(self):
+    # ---------------------------------------------------------------- побудова UI (мінімалістично)
+    def _build_ui(self):
         c = self.colors
-
-        # зовнішній canvas для прокрутки
-        self.canvas = tk.Canvas(self.root, bg=c["bg"], highlightthickness=0)
-        self.scrollbar = tk.Scrollbar(self.root, command=self.canvas.yview, width=12)
-        self.canvas.configure(yscrollcommand=self.scrollbar.set)
-
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.scrollbar.pack(side="right", fill="y")
-
-        # фрейм всередині canvas
-        self.body = tk.Frame(self.canvas, bg=c["bg"])
-        self.body_id = self.canvas.create_window((0, 0), window=self.body, anchor="nw", width=540)
-
-        def on_configure(_):
-            self.canvas.configure(scrollregion=self.canvas.bbox("all"))
-
-        def on_canvas_resize(event):
-            self.canvas.itemconfig(self.body_id, width=event.width)
-
-        self.body.bind("<Configure>", on_configure)
-        self.canvas.bind("<Configure>", on_canvas_resize)
-
-        # міше коліще для прокрутки
-        def _on_mousewheel(event):
-            self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-        self.canvas.bind_all("<MouseWheel>", _on_mousewheel)
-
-        self._build_ui_content()
-
-    def _build_ui_content(self):
-        c = self.colors
-        body = self.body
 
         # ---------- заголовок ----------
-        header = tk.Frame(body, bg=c["panel"], height=80)
-        header.pack(fill="x", pady=(0, 20))
+        header = tk.Frame(self.root, bg=c["panel"], height=70)
+        header.pack(fill="x")
         header.pack_propagate(False)
 
-        # іконка в заголовку (спробуємо завантажити)
         try:
             self._icon_img = tk.PhotoImage(file="assets/icon_64.png")
             icon_lbl = tk.Label(header, image=self._icon_img, bg=c["panel"])
             icon_lbl.image = self._icon_img
-            icon_lbl.pack(side="left", padx=(18, 12), pady=12)
+            icon_lbl.pack(side="left", padx=(16, 10), pady=12)
         except Exception:
             pass
 
         title = tk.Label(header, text="CopyNotify", bg=c["panel"], fg=c["fg"],
-                         font=("Segoe UI", 18, "bold"))
-        title.pack(side="left", pady=(16, 2), anchor="w")
+                         font=("Segoe UI", 16, "bold"))
+        title.pack(side="left", pady=(18, 2), anchor="w")
 
         subtitle = tk.Label(header, text=t("app_subtitle", self.lang), bg=c["panel"], fg=c["muted"],
                             font=("Segoe UI", 9))
-        subtitle.pack(side="left", pady=(42, 0))
+        subtitle.pack(side="left", pady=(44, 0))
 
-        # ---------- статус ----------
-        status_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
-                               highlightthickness=1)
-        status_card.pack(fill="x", padx=0, pady=(0, 16))
+        # ---------- тіло ----------
+        body = tk.Frame(self.root, bg=c["bg"], padx=20, pady=16)
+        body.pack(fill="both", expand=True)
 
+        # статус
         self.status_var = tk.StringVar(value=t("status_monitoring", self.lang))
-        self.status_lbl = tk.Label(status_card, textvariable=self.status_var, bg=c["card"], fg=c["muted"],
+        self.status_lbl = tk.Label(body, textvariable=self.status_var, bg=c["bg"], fg=c["muted"],
                                    font=("Segoe UI", 9, "italic"))
-        self.status_lbl.pack(anchor="w")
+        self.status_lbl.pack(anchor="w", pady=(0, 16))
 
-        # ---------- позиція (графічний вибір) ----------
-        pos_card = tk.Frame(body, bg=c["card"], padx=18, pady=16, highlightbackground=c["border"],
-                            highlightthickness=1)
-        pos_card.pack(fill="x", pady=(0, 16))
+        # ---------- позиція (компактна сітка) ----------
+        tk.Label(body, text=t("position_label", self.lang), bg=c["bg"], fg=c["fg"],
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
 
-        tk.Label(pos_card, text=t("position_label", self.lang), bg=c["card"], fg=c["fg"],
-                 font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 12))
-
-        pos_frame = tk.Frame(pos_card, bg=c["card"])
-        pos_frame.pack(fill="x")
+        pos_frame = tk.Frame(body, bg=c["bg"])
+        pos_frame.pack(fill="x", pady=(0, 16))
 
         self.pos_tiles = {}
         positions_grid = [
@@ -185,23 +157,23 @@ class CopyNotifyApp:
             [("bottom-left", "pos_bottom_left", "↙"), ("bottom-center", "pos_bottom_center", "↓"), ("bottom-right", "pos_bottom_right", "↘")],
         ]
         for r, row in enumerate(positions_grid):
-            row_fr = tk.Frame(pos_frame, bg=c["card"])
-            row_fr.pack(pady=4)
+            row_fr = tk.Frame(pos_frame, bg=c["bg"])
+            row_fr.pack(pady=3)
             for key, label_key, icon in row:
-                tile = tk.Frame(row_fr, bg=c["tile_bg"], width=110, height=78, highlightbackground=c["border"],
+                tile = tk.Frame(row_fr, bg=c["tile_bg"], width=96, height=64, highlightbackground=c["border"],
                                 highlightthickness=1, cursor="hand2")
-                tile.pack(side="left", padx=5)
+                tile.pack(side="left", padx=4)
                 tile.pack_propagate(False)
 
                 inner = tk.Frame(tile, bg=c["tile_bg"])
                 inner.place(relx=0.5, rely=0.5, anchor="center")
 
                 lbl_icon = tk.Label(inner, text=icon, bg=c["tile_bg"], fg=c["tile_text"],
-                                    font=("Segoe UI", 18))
+                                    font=("Segoe UI", 16))
                 lbl_icon.pack()
 
                 lbl_txt = tk.Label(inner, text=t(label_key, self.lang), bg=c["tile_bg"], fg=c["tile_text"],
-                                   font=("Segoe UI", 8, "bold"), wraplength=92, justify="center")
+                                   font=("Segoe UI", 7, "bold"), wraplength=80, justify="center")
                 lbl_txt.pack()
 
                 def make_handler(k=key, tw=tile):
@@ -213,47 +185,68 @@ class CopyNotifyApp:
                 self.pos_tiles[key] = tile
         self._refresh_pos_tiles()
 
-        # ---------- тривалість ----------
-        self._slider_section(body, t("duration_label", self.lang), self.settings.get("toast_duration", 4),
-                             1, 30, " сек", "duration_var", IntVar=tk.IntVar)
+        # ---------- тривалість (компактно) ----------
+        dur_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
+                            highlightthickness=1)
+        dur_card.pack(fill="x", pady=(0, 12))
 
-        # ---------- ширина ----------
-        self._slider_section(body, t("width_label", self.lang), self.settings.get("toast_width", 360),
-                             250, 550, " пкс", "width_var", IntVar=tk.IntVar)
+        tk.Label(dur_card, text=t("duration_label", self.lang), bg=c["card"], fg=c["fg"],
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 6))
 
-        # ---------- розмір шрифту ----------
-        self._slider_section(body, t("font_size_label", self.lang), self.settings.get("font_size", 11),
-                             8, 24, " пт", "font_var", IntVar=tk.IntVar)
+        self.duration_var = tk.IntVar(value=int(self.settings.get("toast_duration", 4)))
+        dur_row = tk.Frame(dur_card, bg=c["card"])
+        dur_row.pack(fill="x")
+        tk.Scale(dur_row, from_=1, to=30, orient="horizontal", variable=self.duration_var,
+                 command=lambda _: self._save_live(), bg=c["card"], fg=c["fg"], troughcolor=c["panel"],
+                 highlightthickness=0, length=300, font=("Segoe UI", 9), showvalue=0).pack(side="left")
+        self.dur_val_lbl = tk.Label(dur_row, text=f"{self.duration_var.get()} сек", bg=c["card"], fg=c["muted"],
+                                    font=("Segoe UI", 9))
+        self.dur_val_lbl.pack(side="left", padx=(10, 0))
 
-        # ---------- прозорість ----------
-        self._slider_section(body, t("opacity_label", self.lang), self.settings.get("opacity", 0.95),
-                             0.4, 1.0, "", "opacity_var", DoubleVar=tk.DoubleVar, res=0.05)
+        # ---------- прозорість (компактно) ----------
+        op_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
+                           highlightthickness=1)
+        op_card.pack(fill="x", pady=(0, 16))
+
+        tk.Label(op_card, text=t("opacity_label", self.lang), bg=c["card"], fg=c["fg"],
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 6))
+
+        self.opacity_var = tk.DoubleVar(value=float(self.settings.get("opacity", 0.95)))
+        op_row = tk.Frame(op_card, bg=c["card"])
+        op_row.pack(fill="x")
+        tk.Scale(op_row, from_=0.4, to=1.0, resolution=0.05, orient="horizontal",
+                 variable=self.opacity_var, command=lambda _: self._save_live(),
+                 bg=c["card"], fg=c["fg"], troughcolor=c["panel"], highlightthickness=0,
+                 length=300).pack(side="left")
+        self.op_val_lbl = tk.Label(op_row, text=f"{self.opacity_var.get():.2f}", bg=c["card"], fg=c["muted"],
+                                   font=("Segoe UI", 9))
+        self.op_val_lbl.pack(side="left", padx=(10, 0))
 
         # ---------- тема ----------
-        theme_card = tk.Frame(body, bg=c["card"], padx=18, pady=14, highlightbackground=c["border"],
+        theme_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
                               highlightthickness=1)
-        theme_card.pack(fill="x", pady=(0, 16))
+        theme_card.pack(fill="x", pady=(0, 12))
 
         tk.Label(theme_card, text=t("theme_label", self.lang), bg=c["card"], fg=c["fg"],
-                 font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
 
         self.theme_var = tk.StringVar(value=self.settings.get("theme", "dark"))
         theme_row = tk.Frame(theme_card, bg=c["card"])
         theme_row.pack(anchor="w")
         tk.Radiobutton(theme_row, text="Темна", variable=self.theme_var, value="dark",
                        bg=c["card"], fg=c["fg"], selectcolor=c["panel"], activebackground=c["card"],
-                       activeforeground=c["fg"], font=("Segoe UI", 9), command=self._switch_theme).pack(side="left", padx=(0, 20))
+                       activeforeground=c["fg"], font=("Segoe UI", 9), command=self._switch_theme).pack(side="left", padx=(0, 18))
         tk.Radiobutton(theme_row, text="Світла", variable=self.theme_var, value="light",
                        bg=c["card"], fg=c["fg"], selectcolor=c["panel"], activebackground=c["card"],
                        activeforeground=c["fg"], font=("Segoe UI", 9), command=self._switch_theme).pack(side="left")
 
         # ---------- мова ----------
-        lang_card = tk.Frame(body, bg=c["card"], padx=18, pady=14, highlightbackground=c["border"],
+        lang_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
                              highlightthickness=1)
         lang_card.pack(fill="x", pady=(0, 16))
 
         tk.Label(lang_card, text=t("language_label", self.lang), bg=c["card"], fg=c["fg"],
-                 font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
 
         self.lang_var = tk.StringVar(value=self.lang)
         lang_row = tk.Frame(lang_card, bg=c["card"])
@@ -262,10 +255,10 @@ class CopyNotifyApp:
             tk.Radiobutton(lang_row, text=name, variable=self.lang_var, value=code,
                            bg=c["card"], fg=c["fg"], selectcolor=c["panel"], activebackground=c["card"],
                            activeforeground=c["fg"], font=("Segoe UI", 9),
-                           command=self._switch_language).pack(side="left", padx=(0, 20))
+                           command=self._switch_language).pack(side="left", padx=(0, 18))
 
         # ---------- автозапуск ----------
-        ast_card = tk.Frame(body, bg=c["card"], padx=18, pady=14, highlightbackground=c["border"],
+        ast_card = tk.Frame(body, bg=c["card"], padx=16, pady=12, highlightbackground=c["border"],
                             highlightthickness=1)
         ast_card.pack(fill="x", pady=(0, 16))
 
@@ -276,59 +269,22 @@ class CopyNotifyApp:
 
         # ---------- кнопки ----------
         btn_frame = tk.Frame(body, bg=c["bg"])
-        btn_frame.pack(fill="x", pady=(12, 24))
+        btn_frame.pack(fill="x", pady=(8, 20))
 
         tk.Button(btn_frame, text=t("btn_history", self.lang), bg=c["accent"], fg="#ffffff",
                   activebackground=c["accent_hover"], activeforeground="#ffffff",
-                  borderwidth=0, padx=16, pady=8, font=("Segoe UI", 9, "bold"),
-                  command=self.history.show).pack(side="left", padx=(0, 10))
-
-        tk.Button(btn_frame, text=t("btn_save", self.lang), bg=c["panel"], fg=c["fg"],
-                  activebackground=c["border"], activeforeground="#000000",
-                  borderwidth=0, padx=16, pady=8, font=("Segoe UI", 9),
-                  command=self.save_and_apply).pack(side="left", padx=(0, 10))
+                  borderwidth=0, padx=14, pady=7, font=("Segoe UI", 9, "bold"),
+                  command=self.history.show).pack(side="left", padx=(0, 8))
 
         tk.Button(btn_frame, text=t("btn_test", self.lang), bg=c["panel"], fg=c["fg"],
                   activebackground=c["border"], activeforeground="#000000",
-                  borderwidth=0, padx=16, pady=8, font=("Segoe UI", 9),
-                  command=self._test_toast).pack(side="left")
+                  borderwidth=0, padx=14, pady=7, font=("Segoe UI", 9),
+                  command=self._test_toast).pack(side="left", padx=(0, 8))
 
-    def _slider_section(self, parent, label, value, frm, to, suffix, attr, IntVar=None, DoubleVar=None, res=None):
-        c = self.colors
-        card = tk.Frame(parent, bg=c["card"], padx=18, pady=14, highlightbackground=c["border"],
-                        highlightthickness=1)
-        card.pack(fill="x", pady=(0, 16))
-
-        row = tk.Frame(card, bg=c["card"])
-        row.pack(fill="x", pady=(0, 4))
-
-        tk.Label(row, text=label, bg=c["card"], fg=c["fg"], font=("Segoe UI", 12, "bold")).pack(side="left")
-        self._slider_value_lbl = tk.Label(row, text=f"{value}{suffix}", bg=c["card"], fg=c["muted"],
-                                          font=("Segoe UI", 9))
-        self._slider_value_lbl.pack(side="right")
-
-        if DoubleVar is not None:
-            var = tk.DoubleVar(value=float(value))
-        else:
-            var = tk.IntVar(value=int(value))
-        setattr(self, attr, var)
-
-        scale = tk.Scale(card, from_=frm, to=to, resolution=res if res else 1, orient="horizontal",
-                         variable=var, command=lambda v: self._on_slider_change(attr, suffix),
-                         bg=c["card"], fg=c["fg"], troughcolor=c["panel"], highlightthickness=0,
-                         length=480, font=("Segoe UI", 9), showvalue=0)
-        scale.pack(fill="x")
-
-    def _on_slider_change(self, attr, suffix):
-        var = getattr(self, attr)
-        val = var.get()
-        if isinstance(val, float):
-            text = f"{val:.2f}{suffix}"
-        else:
-            text = f"{int(val)}{suffix}"
-        # оновлюємо лейбл значення (може бути кілька, оновлюємо останній)
-        self._slider_value_lbl.config(text=text)
-        self._save_live()
+        tk.Button(btn_frame, text=t("btn_save", self.lang), bg=c["panel"], fg=c["fg"],
+                  activebackground=c["border"], activeforeground="#000000",
+                  borderwidth=0, padx=14, pady=7, font=("Segoe UI", 9),
+                  command=self.save_and_apply).pack(side="left")
 
     # ---------------------------------------------------------------- позиція
     def _select_position(self, key, tile):
@@ -341,7 +297,7 @@ class CopyNotifyApp:
         active = self._active_pos
         for key, tile in self.pos_tiles.items():
             if key == active:
-                tile.configure(highlightbackground=self.colors["accent"], highlightthickness=3)
+                tile.configure(highlightbackground=self.colors["accent"], highlightthickness=2)
             else:
                 tile.configure(highlightbackground=self.colors["border"], highlightthickness=1)
 
@@ -352,9 +308,9 @@ class CopyNotifyApp:
             position=self.settings.get("position", "bottom-right"),
             duration=int(self.settings.get("toast_duration", 4)),
             opacity=float(self.settings.get("opacity", 0.95)),
-            font_size=int(self.settings.get("font_size", 11)),
+            font_size=int(self.settings.get("font_size", 10)),
             theme=self.settings.get("theme", "dark"),
-            width=int(self.settings.get("toast_width", 360)),
+            width=int(self.settings.get("toast_width", 340)),
             max_preview_chars=int(self.settings.get("max_preview_chars", 200)),
             get_text=lambda: self._last_text,
         )
@@ -378,12 +334,26 @@ class CopyNotifyApp:
     def _test_toast(self):
         self.toast.show(t("toast_test", self.lang))
 
+    # ---------------------------------------------------------------- вікно / трей
+    def _show_window(self):
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
+
+    def _hide_to_tray(self):
+        self.root.withdraw()
+        import threading
+        threading.Thread(target=self.tray.run, daemon=True).start()
+
+    def _quit_app(self):
+        self.monitor.stop()
+        self.tray.stop()
+        self.root.destroy()
+
     # ---------------------------------------------------------------- збереження / автозапуск
     def _collect_settings(self):
         self.settings["position"] = self._active_pos
         self.settings["toast_duration"] = int(self.duration_var.get())
-        self.settings["toast_width"] = int(self.width_var.get())
-        self.settings["font_size"] = int(self.font_var.get())
         self.settings["opacity"] = round(float(self.opacity_var.get()), 2)
         self.settings["theme"] = self.theme_var.get()
         self.settings["language"] = self.lang
@@ -395,9 +365,13 @@ class CopyNotifyApp:
             self.toast.position = self.settings.get("position", "bottom-right")
             self.toast.duration = int(self.settings.get("toast_duration", 4))
             self.toast.opacity = float(self.settings.get("opacity", 0.95))
-            self.toast.font_size = int(self.settings.get("font_size", 11))
             self.toast.theme = self.settings.get("theme", "dark")
-            self.toast.width = int(self.settings.get("toast_width", 360))
+        # оновлюємо лейбли значень
+        try:
+            self.dur_val_lbl.config(text=f"{self.duration_var.get()} сек")
+            self.op_val_lbl.config(text=f"{self.opacity_var.get():.2f}")
+        except Exception:
+            pass
 
     def save_and_apply(self):
         self._collect_settings()
@@ -418,13 +392,11 @@ class CopyNotifyApp:
             )
             self.autostart_var.set(not self.autostart_var.get())
 
-    def _hide_window(self):
-        self.root.withdraw()
-
 
 def main():
     root = tk.Tk()
-    app = CopyNotifyApp(root)
+    start_tray = "--tray" in sys.argv
+    app = CopyNotifyApp(root, start_tray=start_tray)
     root.mainloop()
 
 

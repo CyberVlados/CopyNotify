@@ -1,11 +1,12 @@
+# -*- coding: utf-8 -*-
 import tkinter as tk
 
 
 class ToastWindow:
-    """Сучасне toast-сповіщення, яке з'являється на екрані."""
+    """Компактне сповіщення у стилі Windows (справа внизу, стандартний розмір)."""
 
     def __init__(self, parent, position="bottom-right", duration=4, opacity=0.95,
-                 font_size=11, theme="dark", width=360, max_preview_chars=200,
+                 font_size=10, theme="dark", width=340, max_preview_chars=200,
                  get_text=None):
         self.parent = parent
         self.position = position
@@ -26,14 +27,18 @@ class ToastWindow:
                 "fg": "#ffffff",
                 "accent": "#0078d7",
                 "border": "#3d3d3d",
-                "muted": "#a0a0a0",
+                "title": "#ffffff",
+                "close": "#888888",
+                "close_hover": "#ffffff",
             }
         return {
             "bg": "#fafafa",
             "fg": "#202020",
             "accent": "#0078d7",
             "border": "#e5e5e5",
-            "muted": "#666666",
+            "title": "#202020",
+            "close": "#666666",
+            "close_hover": "#202020",
         }
 
     def show(self, text=None):
@@ -59,22 +64,44 @@ class ToastWindow:
             pass
         win.configure(bg=colors["border"])
 
-        # Внішня рамка (акцентна ліва смужка + невидима рамка для вигляду)
-        outer = tk.Frame(win, bg=colors["border"], padx=2, pady=2)
+        # Внішня рамка
+        outer = tk.Frame(win, bg=colors["border"], padx=1, pady=1)
         outer.pack(fill="both", expand=True)
 
-        card = tk.Frame(outer, bg=colors["bg"], padx=14, pady=12)
+        card = tk.Frame(outer, bg=colors["bg"], padx=12, pady=10)
         card.pack(fill="both", expand=True)
 
-        # Ліва акцентна смужка
-        accent_bar = tk.Frame(card, bg=colors["accent"], width=4)
-        accent_bar.pack(side="left", fill="y", padx=(0, 12))
+        # Ліва акцентна смужка (як у Windows toast)
+        accent_bar = tk.Frame(card, bg=colors["accent"], width=3)
+        accent_bar.pack(side="left", fill="y", padx=(0, 10))
 
-        # Текст
-        label = tk.Label(card, text=preview, bg=colors["bg"], fg=colors["fg"],
-                         font=("Segoe UI", self.font_size), wraplength=self.width - 60,
-                         justify="left", anchor="w")
-        label.pack(side="left", fill="both", expand=True)
+        # Контейнер для тексту
+        text_container = tk.Frame(card, bg=colors["bg"])
+        text_container.pack(side="left", fill="both", expand=True)
+
+        # Заголовок
+        title_lbl = tk.Label(text_container, text="CopyNotify", bg=colors["bg"],
+                             fg=colors["title"], font=("Segoe UI", 9, "bold"),
+                             anchor="w")
+        title_lbl.pack(anchor="w", pady=(0, 2))
+
+        # Тіло
+        body_lbl = tk.Label(text_container, text=preview, bg=colors["bg"], fg=colors["fg"],
+                            font=("Segoe UI", self.font_size), wraplength=self.width - 70,
+                            justify="left", anchor="w")
+        body_lbl.pack(anchor="w")
+
+        # Кнопка закриття (X)
+        close_btn = tk.Label(card, text="✕", bg=colors["bg"], fg=colors["close"],
+                             font=("Segoe UI", 10, "bold"), cursor="hand2")
+        close_btn.place(relx=1.0, rely=0.0, x=-6, y=6, anchor="ne")
+
+        def on_close(_):
+            self.hide()
+
+        close_btn.bind("<Button-1>", on_close)
+        close_btn.bind("<Enter>", lambda _: close_btn.config(fg=colors["close_hover"]))
+        close_btn.bind("<Leave>", lambda _: close_btn.config(fg=colors["close"]))
 
         win.update_idletasks()
         toast_w = win.winfo_width()
@@ -82,7 +109,7 @@ class ToastWindow:
         screen_w = win.winfo_screenwidth()
         screen_h = win.winfo_screenheight()
 
-        margin = 24
+        margin = 20
         pos = self.position
         if pos == "top-left":
             x, y = margin, margin
@@ -107,7 +134,7 @@ class ToastWindow:
         elif pos == "bottom-center":
             x = (screen_w - toast_w) // 2
             y = screen_h - toast_h - margin
-        else:  # bottom-right
+        else:  # bottom-right (стандарт Windows)
             x = screen_w - toast_w - margin
             y = screen_h - toast_h - margin
 
