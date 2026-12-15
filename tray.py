@@ -65,7 +65,7 @@ class TrayIcon(QSystemTrayIcon):
         pixmap = QPixmap(32, 32)
         pixmap.fill(QColor(0, 0, 0, 0))
         painter = QPainter(pixmap)
-        painter.setRenderHint(Qt.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setBrush(QColor(0, 120, 215))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(4, 4, 24, 24, 6, 6)
