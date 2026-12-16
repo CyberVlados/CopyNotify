@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 from PyQt6.QtCore import (
-    Qt, QTimer, QPropertyAnimation, QEasingCurve, QPoint, pyqtProperty, QSize
+    Qt, QTimer, QPropertyAnimation, QEasingCurve, QPoint
 )
-from PyQt6.QtGui import QColor, QPainter, QLinearGradient, QBrush, QFont
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
     QGraphicsOpacityEffect, QFrame
@@ -47,7 +47,7 @@ class ToastWindow(QWidget):
         layout.setContentsMargins(12, 10, 12, 10)
         layout.setSpacing(10)
 
-        # Ліва неонова смужка (також прогрес-бар таймера)
+        # Ліва неонова смужка (прогрес-бар таймера)
         self.progress_bar = QFrame()
         self.progress_bar.setFixedSize(3, 36)
         self.progress_bar.setStyleSheet(
@@ -74,7 +74,7 @@ class ToastWindow(QWidget):
         )
         self.body_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.body_label.setWordWrap(True)
-        self.body_label.setFixedWidth(260)  # обмежуємо ширину тексту
+        self.body_label.setFixedWidth(260)
 
         content.addWidget(self.header_label)
         content.addWidget(self.body_label)
@@ -90,7 +90,7 @@ class ToastWindow(QWidget):
         self.close_btn.mousePressEvent = lambda e: self.close()
         layout.addWidget(self.close_btn)
 
-        # ---------- Анімації ----------
+        # ---------- Анімація ----------
         self.opacity_effect = QGraphicsOpacityEffect(self)
         self.setGraphicsEffect(self.opacity_effect)
         self.opacity_effect.setOpacity(0.0)
@@ -103,12 +103,6 @@ class ToastWindow(QWidget):
         self.slide_anim.setDuration(180)
         self.slide_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
 
-        self._scale = 1.0
-        self.scale_anim = QPropertyAnimation(self, b"scale")
-        self.scale_anim.setDuration(100)
-        self.scale_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.scale_anim.finished.connect(self._scale_back)
-
         # ---------- Таймер ----------
         self.life_timer = QTimer()
         self.life_timer.setSingleShot(True)
@@ -118,27 +112,7 @@ class ToastWindow(QWidget):
         self.progress_timer.timeout.connect(self._update_progress)
 
         self._progress_height = 36
-
         self._current_text = ""
-
-    # ---------- Scale property (мікро- імпульс) ----------
-    def get_scale(self):
-        return self._scale
-
-    def set_scale(self, value):
-        self._scale = value
-        w = int(340 * value)
-        h = int(56 * value)
-        self.setFixedSize(w, h)
-        self._reposition()
-        self.update()
-
-    scale = pyqtProperty(float, get_scale, set_scale)
-
-    def _scale_back(self):
-        self.scale_anim.setStartValue(1.03)
-        self.scale_anim.setEndValue(1.0)
-        self.scale_anim.start()
 
     def _reposition(self):
         screen = QApplication.primaryScreen().geometry()
@@ -184,19 +158,12 @@ class ToastWindow(QWidget):
         # Скидання таймера
         self._reset_timer()
 
-        # Якщо вікно вже було відкрите (мульти-копіювання) — імпульс масштабу
-        if self.isVisible():
-            self.scale_anim.setStartValue(1.0)
-            self.scale_anim.setEndValue(1.03)
-            self.scale_anim.start()
-
     def _reset_timer(self):
         self.life_timer.stop()
         self.progress_timer.stop()
         self._progress_height = 36
         self.progress_bar.setFixedHeight(36)
-        duration_ms = int(1500)  # 1.5 сек
-        self.life_timer.start(duration_ms)
+        self.life_timer.start(1500)  # 1.5 сек
         self.progress_timer.start(30)
 
     def _update_progress(self):

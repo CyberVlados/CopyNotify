@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 import sys
+import traceback
 
 from PyQt6.QtCore import QObject
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from settings import load_settings, save_settings
 from windows_api import is_autostart_enabled, set_autostart, play_click, is_fullscreen_or_game
@@ -13,7 +14,7 @@ from sound import SoundManager
 
 
 class AppController(QObject):
-    """Керує взаємодією між буфером обміну, тостом і треєм."""
+    """Керує взаємодією між буфером обміну, тостом і treєм."""
 
     def __init__(self, app: QApplication):
         super().__init__()
@@ -55,12 +56,8 @@ class AppController(QObject):
         if is_fullscreen_or_game():
             return
 
-        # Показуємо toast
-        if self.toast.isVisible():
-            # Оновлюємо на місці + імпульс масштабу
-            self.toast.show_content(text)
-        else:
-            self.toast.show_content(text)
+        # Показуємо toast завжди
+        self.toast.show_content(text)
 
     def _toggle_window(self):
         self._test_toast()
@@ -102,10 +99,15 @@ def main():
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
-    controller = AppController(app)
+    try:
+        controller = AppController(app)
+    except Exception as e:
+        traceback.print_exc()
+        QMessageBox.critical(None, "CopyNotify", f"Помилка запуску:\n{e}")
+        return 1
 
-    sys.exit(app.exec())
+    return app.exec()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
