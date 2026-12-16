@@ -45,15 +45,21 @@ class AppController(QObject):
         # Трей відразу у лотку
         self.tray.show()
 
+        print("CopyNotify запущено. Моніторинг буфера активний.")
+
     def _on_clipboard_changed(self, text: str):
         if not text:
+            print("Clipboard порожній, ігноруємо")
             return
+
+        print(f"Скопійовано: {text[:50]}...")
 
         # Звук
         self.sound.play()
 
         # Не показуємо якщо повноекранна гра / додаток
         if is_fullscreen_or_game():
+            print("Повноекранний режим, не показуємо toast")
             return
 
         # Показуємо toast завжди
